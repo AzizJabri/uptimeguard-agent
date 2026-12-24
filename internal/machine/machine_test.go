@@ -1,4 +1,4 @@
-package main
+package machine
 
 import (
 	"os"
@@ -58,14 +58,14 @@ func TestDiskPaths(t *testing.T) {
 func TestLimits(t *testing.T) {
 	health := Health{CPU: 97.2, Memory: 40, Disks: []Disk{{"/", 93}, {"/srv", 10}}}
 	limit := 90.0
-	if err := health.exceeded(Limits{}); err != nil {
+	if err := health.Exceeded(Limits{}); err != nil {
 		t.Error(err)
 	}
-	if err := health.exceeded(Limits{Memory: &limit}); err != nil {
+	if err := health.Exceeded(Limits{Memory: &limit}); err != nil {
 		t.Error(err)
 	}
-	err := health.exceeded(Limits{CPU: &limit, Memory: &limit, Disk: &limit})
-	if want := "CPU is at 97% (limit 90%), Disk / is 93% full (limit 90%)"; err == nil || describe(err) != want {
+	err := health.Exceeded(Limits{CPU: &limit, Memory: &limit, Disk: &limit})
+	if want := "CPU is at 97% (limit 90%), Disk / is 93% full (limit 90%)"; err == nil || err.Error() != want {
 		t.Error(err)
 	}
 }

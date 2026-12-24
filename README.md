@@ -84,9 +84,22 @@ gh attestation verify uptimeguard-agent-linux-amd64 --repo AzizJabri/uptimeguard
 
 ```sh
 go test ./...                                          # needs no network
-CGO_ENABLED=0 go build -o dist/uptimeguard-agent-linux-amd64 .
+CGO_ENABLED=0 go build -o dist/uptimeguard-agent-linux-amd64 ./cmd/uptimeguard-agent
 sudo bash test/installer.sh dist                       # changes the machine, use a container or CI
 ```
+
+| Folder | What it does |
+| --- | --- |
+| `cmd/uptimeguard-agent` | Starts the program |
+| `internal/cli` | The commands |
+| `internal/runner` | Checks on time, reports, keeps results while the platform is away |
+| `internal/check` | One file for each kind of check, and the reasons of failures in plain words |
+| `internal/machine` | Processor, memory and disks |
+| `internal/rules` | The local rules, enforced on every connection |
+| `internal/api` | Everything that is sent to or asked from the platform |
+| `internal/credentials` | Setup token and key |
+| `internal/config` | Local settings |
+| `test` | The installer on a real system |
 
 Use `UPTIMEGUARD_ALLOW_HTTP=1` to connect to a development server without https. A tag such as `v1.2.3` publishes a release.
 

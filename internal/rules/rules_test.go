@@ -1,4 +1,4 @@
-package main
+package rules
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 
 func mustRules(t *testing.T, allow, deny string) Rules {
 	t.Helper()
-	rules, err := parseRules(allow, deny)
+	rules, err := Parse(allow, deny)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,10 +50,10 @@ func TestPermit(t *testing.T) {
 
 func TestInvalidRulesStopTheAgent(t *testing.T) {
 	for _, list := range []string{"10.0.0.0/33", "10.0.0.300", "10.0.0", "http://db01", "db01:5432", "a*b", "*", "*.", "-", "a/b"} {
-		if _, err := parseRules(list, ""); err == nil {
+		if _, err := Parse(list, ""); err == nil {
 			t.Errorf("%q was accepted", list)
 		}
-		if _, err := parseRules("", list); err == nil {
+		if _, err := Parse("", list); err == nil {
 			t.Errorf("%q was accepted", list)
 		}
 	}
@@ -69,14 +69,14 @@ func TestDialChecksTheResolvedAddress(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	conn, err := mustRules(t, "localhost", "").dial(ctx, "tcp", "localhost:"+port)
+	conn, err := mustRules(t, "localhost", "").Dial(ctx, "tcp", "localhost:"+port)
 	if err != nil {
 		t.Fatal(err)
 	}
 	conn.Close()
 	for _, rules := range []Rules{mustRules(t, "", "127.0.0.0/8, ::1"), mustRules(t, "10.0.0.0/8", "")} {
 		for _, host := range []string{"localhost", "127.0.0.1"} {
-			if _, err := rules.dial(ctx, "tcp", net.JoinHostPort(host, port)); !errors.Is(err, errBlocked) {
+			if _, err := rules.Dial(ctx, "tcp", net.JoinHostPort(host, port)); !errors.Is(err, ErrBlocked) {
 				t.Errorf("%s: %v", host, err)
 			}
 		}

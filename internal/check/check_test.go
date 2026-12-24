@@ -1,4 +1,4 @@
-package main
+package check
 
 import (
 	"context"
@@ -12,6 +12,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/AzizJabri/uptimeguard-agent/internal/machine"
+	"github.com/AzizJabri/uptimeguard-agent/internal/rules"
 )
 
 func TestMain(m *testing.M) {
@@ -20,11 +23,16 @@ func TestMain(m *testing.M) {
 }
 
 func newChecker(t *testing.T) *Checker {
-	return &Checker{rules: mustRules(t, "", ""), health: &Sampler{root: "/"}}
+	t.Helper()
+	none, err := rules.Parse("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(none, nil, machine.NewSampler("/"))
 }
 
 func checkOnce(c *Checker, url string, options Options) Result {
-	return c.check(context.Background(), Job{ID: 7, URL: url, Timeout: 1, Options: options})
+	return c.Check(context.Background(), Job{ID: 7, URL: url, Timeout: 1, Options: options})
 }
 
 func closedPort(t *testing.T) string {
@@ -66,7 +74,7 @@ func TestHTTP(t *testing.T) {
 		{"/", 200, ""}, {"/redirect", 302, ""}, {"/broken", 503, "HTTP 503"}, {"/slow", -1, "Timed out"}, {"/endless", 200, ""},
 	} {
 		result := checkOnce(c, server.URL+test.path, Options{})
-		if result.StatusCode != test.code || result.Error != test.error || result.up() != (test.error == "") || result.SiteID != 7 {
+		if result.StatusCode != test.code || result.Error != test.error || result.Up() != (test.error == "") || result.SiteID != 7 {
 			t.Errorf("%s: %+v", test.path, result)
 		}
 		if (result.ResponseTime < 0) != (test.code < 0) {
@@ -76,7 +84,7 @@ func TestHTTP(t *testing.T) {
 	if method != "GET" || agent != "UptimeGuard-Agent/dev" {
 		t.Error(method, agent)
 	}
-	if c.check(context.Background(), Job{URL: server.URL, Timeout: 1, Method: "HEAD"}); method != "HEAD" {
+	if c.Check(context.Background(), Job{URL: server.URL, Timeout: 1, Method: "HEAD"}); method != "HEAD" {
 		t.Error(method)
 	}
 }
@@ -98,7 +106,7 @@ func TestFailuresAreExplained(t *testing.T) {
 		"tcp://db01":                                     "Connection failed",
 		strings.Replace(plain.URL, "http:", "https:", 1): "TLS certificate or handshake error",
 	} {
-		if result := checkOnce(c, url, Options{}); result.Error != want || result.up() {
+		if result := checkOnce(c, url, Options{}); result.Error != want || result.Up() {
 			t.Errorf("%s: %+v, want %q", url, result, want)
 		}
 	}
@@ -112,7 +120,7 @@ func TestCertificates(t *testing.T) {
 	yes, no := true, false
 
 	untrusted := checkOnce(newChecker(t), server.URL, Options{VerifyTLS: &yes})
-	if untrusted.up() || untrusted.Error != "The certificate is not trusted" || untrusted.Certificate == nil || untrusted.Certificate.Valid {
+	if untrusted.Up() || untrusted.Error != "The certificate is not trusted" || untrusted.Certificate == nil || untrusted.Certificate.Valid {
 		t.Errorf("%+v", untrusted)
 	}
 	accepted := checkOnce(newChecker(t), server.URL, Options{VerifyTLS: &no})
@@ -140,26 +148,26 @@ func TestTCPAndPing(t *testing.T) {
 	}
 	defer listener.Close()
 	for _, url := range []string{"tcp://" + listener.Addr().String(), "ping://127.0.0.1", "ping://localhost"} {
-		if result := checkOnce(newChecker(t), url, Options{}); result.StatusCode != 0 || result.ResponseTime < 0 || !result.up() || result.Error != "" {
+		if result := checkOnce(newChecker(t), url, Options{}); result.StatusCode != 0 || result.ResponseTime < 0 || !result.Up() || result.Error != "" {
 			t.Errorf("%s: %+v", url, result)
 		}
 	}
 	started := time.Now()
-	if result := checkOnce(newChecker(t), "ping://192.0.2.1", Options{}); result.up() || time.Since(started) > 3*time.Second {
+	if result := checkOnce(newChecker(t), "ping://192.0.2.1", Options{}); result.Up() || time.Since(started) > 3*time.Second {
 		t.Errorf("an address without a machine: %+v after %v", result, time.Since(started))
 	}
 }
 
 func TestMachine(t *testing.T) {
 	zero, all := 0.0, 101.0
-	if result := checkOnce(newChecker(t), "machine://x", Options{Limits: Limits{Memory: &all}}); !result.up() || result.ResponseTime != -1 {
+	if result := checkOnce(newChecker(t), "machine://x", Options{Limits: machine.Limits{Memory: &all}}); !result.Up() || result.ResponseTime != -1 {
 		t.Errorf("%+v", result)
 	}
-	if result := checkOnce(newChecker(t), "machine://x", Options{Limits: Limits{Memory: &zero}}); result.up() || !strings.HasPrefix(result.Error, "Memory is ") {
+	if result := checkOnce(newChecker(t), "machine://x", Options{Limits: machine.Limits{Memory: &zero}}); result.Up() || !strings.HasPrefix(result.Error, "Memory is ") {
 		t.Errorf("%+v", result)
 	}
-	hidden := &Checker{health: &Sampler{}}
-	if result := checkOnce(hidden, "machine://x", Options{}); result.up() || !strings.Contains(result.Error, "/host") {
+	hidden := New(rules.Rules{}, nil, machine.NewSampler(""))
+	if result := checkOnce(hidden, "machine://x", Options{}); result.Up() || !strings.Contains(result.Error, "/host") {
 		t.Errorf("%+v", result)
 	}
 }

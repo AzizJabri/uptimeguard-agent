@@ -2,11 +2,12 @@ FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY *.go ./
+COPY cmd cmd
+COPY internal internal
 ARG TARGETOS TARGETARCH VERSION=dev
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/uptimeguard-agent . \
+    go build -trimpath -ldflags="-s -w -X github.com/AzizJabri/uptimeguard-agent/internal/version.Version=$VERSION" -o /out/uptimeguard-agent ./cmd/uptimeguard-agent \
     && mkdir -p /out/state
 
 FROM scratch

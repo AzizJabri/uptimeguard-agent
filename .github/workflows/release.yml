@@ -29,7 +29,7 @@ jobs:
           version=${GITHUB_REF_NAME#v}
           for arch in amd64 arm64 arm; do
             CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=6 \
-              go build -trimpath -ldflags="-s -w -X main.version=$version" -o "dist/uptimeguard-agent-linux-$arch" .
+              go build -trimpath -ldflags="-s -w -X github.com/$GITHUB_REPOSITORY/internal/version.Version=$version" -o "dist/uptimeguard-agent-linux-$arch" ./cmd/uptimeguard-agent
           done
           cp install.sh dist/
           cd dist && sha256sum -- * > checksums.txt

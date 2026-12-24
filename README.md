@@ -72,6 +72,12 @@ Networks and addresses are compared with the address that a name resolves to. Th
 passwords (such as `169.254.169.254`) are always denied. Restart the service after a change:
 `sudo systemctl restart uptimeguard-agent`. In Docker, set the same names with `-e`.
 
+## When a check fails
+
+The agent checks again after 30 seconds instead of waiting for the next interval, until the monitor has failed as often as
+you allow (`--failures`). You hear about an outage sooner, and a single failed check still doesn't alert. Monitors of the
+machine itself keep their interval, so that a short peak isn't counted several times.
+
 ## Verify a download
 
 The installer compares the SHA-256 checksum. Every file is built by GitHub Actions from this repository, which you can check:

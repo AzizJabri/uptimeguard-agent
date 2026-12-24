@@ -116,6 +116,38 @@ func TestSchedule(t *testing.T) {
 	}
 }
 
+func TestFailuresAreConfirmedQuickly(t *testing.T) {
+	const up, down = 200, -1
+	for name, test := range map[string]struct {
+		url               string
+		interval, retries int
+		codes             []int
+		waits             []int // seconds until the next check after each result
+	}{
+		"until the platform alerts": {"tcp://a:1", 600, 3, []int{up, down, down, down, down}, []int{600, 30, 30, 600, 600}},
+		"again after a recovery":    {"tcp://a:1", 600, 3, []int{down, up, down, down, down}, []int{30, 600, 30, 30, 600}},
+		"HTTP errors too":           {"https://a", 600, 2, []int{503, 503}, []int{30, 600}},
+		"the first one counts":      {"tcp://a:1", 600, 1, []int{down}, []int{600}},
+		"never later than planned":  {"tcp://a:1", 20, 3, []int{down, down}, []int{20, 20}},
+		"machines keep their pace":  {"machine://a", 600, 3, []int{down, down}, []int{600, 600}},
+		"an older platform":         {"tcp://a:1", 600, 0, []int{down, down}, []int{600, 600}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := New(testConfig(t), credentials.Credentials{})
+			job := check.Job{ID: 1, URL: test.url, Interval: test.interval, Retries: test.retries}
+			r.setJobs([]check.Job{job})
+			m := r.monitors[1]
+			for i, code := range test.codes {
+				m.next = time.Now().Add(time.Duration(test.interval) * time.Second)
+				r.finish(context.Background(), m, job, result(1, code, 0))
+				if wait := time.Until(m.next).Seconds(); wait > float64(test.waits[i]) || wait < float64(test.waits[i]-2) {
+					t.Errorf("result %d: next check in %.0f s, want %d", i, wait, test.waits[i])
+				}
+			}
+		})
+	}
+}
+
 func TestReportingAtOnce(t *testing.T) {
 	r := New(testConfig(t), credentials.Credentials{})
 	job := check.Job{ID: 1, URL: "tcp://a:1"}

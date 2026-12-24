@@ -21,10 +21,14 @@ type Job struct {
 	Name     string  `json:"name"`
 	URL      string  `json:"url"`
 	Interval int     `json:"check_interval"` // seconds
+	Retries  int     `json:"retries"`        // failures in a row before the platform alerts
 	Timeout  int     `json:"timeout"`        // seconds
 	Method   string  `json:"http_method"`
 	Options  Options `json:"options"`
 }
+
+// IsMachine tells whether the job is about the machine itself, not a service.
+func (j Job) IsMachine() bool { return strings.HasPrefix(strings.ToLower(j.URL), "machine:") }
 
 // Options depend on the kind of monitor.
 type Options struct {

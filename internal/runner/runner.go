@@ -26,6 +26,7 @@ const (
 	maxBatch        = 500
 	maxWaiting      = 10_000 // results kept while the server can't be reached
 	refusedRetry    = time.Minute
+	recheckAfter    = 30 * time.Second // like RECHECK_AFTER of the platform
 	shutdownTimeout = 5 * time.Second
 )
 
@@ -49,6 +50,7 @@ type monitor struct {
 	next        time.Time
 	running     bool
 	checked, up bool
+	failures    int                // in a row
 	certificate *check.Certificate // last reported
 	reportedAt  time.Time
 }
@@ -138,6 +140,7 @@ func (r *Runner) finish(ctx context.Context, m *monitor, job check.Job, result c
 		log.Printf("%s: %s", job.Name, result)
 	}
 	m.checked, m.up = true, result.Up()
+	m.planRecheck(time.Now())
 
 	if certificate := result.Certificate; certificate != nil {
 		if m.certificate != nil && *m.certificate == *certificate && time.Since(m.reportedAt) < certificateAge {
@@ -154,6 +157,24 @@ func (r *Runner) finish(ctx context.Context, m *monitor, job check.Job, result c
 		case r.wake <- struct{}{}:
 		default:
 		}
+	}
+}
+
+// planRecheck brings the next check forward while a failure isn't confirmed.
+// Otherwise an alert would take several intervals. The caller holds mu.
+func (m *monitor) planRecheck(now time.Time) {
+	if m.up {
+		m.failures = 0
+		return
+	}
+	m.failures++
+	// The use of the processor is an average over a minute, so quick checks
+	// would count the same short peak several times
+	if m.failures >= m.job.Retries || m.job.IsMachine() {
+		return
+	}
+	if soon := now.Add(recheckAfter); soon.Before(m.next) {
+		m.next = soon
 	}
 }
 

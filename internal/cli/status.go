@@ -30,7 +30,7 @@ func statusCommand(ctx context.Context, cfg *config.Config, args []string) error
 	row("Server", client.URL)
 	row("Monitors", strconv.Itoa(overview.Monitors))
 	own := version.Version
-	if overview.LatestVersion != "" && overview.LatestVersion != version.Version {
+	if version.Outdated(overview.LatestVersion) {
 		own += fmt.Sprintf(" (the latest is %s)", overview.LatestVersion)
 	}
 	row("Version", own)

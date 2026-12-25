@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -29,11 +30,22 @@ func (c *Checker) checkHTTP(ctx context.Context, job Job, target *url.URL) (int,
 	if !verify {
 		config.MinVersion = tls.VersionTLS10 // old devices, which is why the check is off
 	}
+	// The transport goes on connecting after ctx has ended, because it hopes to
+	// use the connection for something else. So the end has to be told here.
+	dial := func(_ context.Context, network, address string) (net.Conn, error) {
+		conn, err := c.rules.Dial(ctx, network, address)
+		if err == nil {
+			// Also ends the TLS handshake with a server that never answers
+			deadline, _ := ctx.Deadline()
+			err = conn.SetDeadline(deadline)
+		}
+		return conn, err
+	}
 	client := http.Client{
 		// A redirect is an answer, too: it is reported and not followed
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		// No proxy: internal addresses are contacted directly
-		Transport: &http.Transport{DialContext: c.rules.Dial, TLSClientConfig: config, DisableKeepAlives: true},
+		Transport: &http.Transport{DialContext: dial, TLSClientConfig: config, DisableKeepAlives: true},
 	}
 	method := http.MethodGet
 	if job.Method == http.MethodHead {

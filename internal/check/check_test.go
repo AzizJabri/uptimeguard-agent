@@ -181,3 +181,31 @@ func TestJobFormat(t *testing.T) {
 		t.Errorf("%+v", job)
 	}
 }
+
+// A server that accepts connections and never says anything. The transport
+// keeps on connecting after a check has ended, so without a limit every check
+// would leave a connection behind.
+func TestHandshakeThatNeverEnds(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	closed := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, err = io.Copy(io.Discard, conn) // until the agent hangs up
+		closed <- err
+	}()
+	if result := checkOnce(newChecker(t), "https://"+listener.Addr().String(), Options{}); result.Error != "Timed out" {
+		t.Errorf("%+v", result)
+	}
+	if err := <-closed; err != nil {
+		t.Errorf("the connection stays open: %v", err)
+	}
+}

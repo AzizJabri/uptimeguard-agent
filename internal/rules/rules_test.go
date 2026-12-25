@@ -41,6 +41,9 @@ func TestPermit(t *testing.T) {
 		{"db01, 192.168.0.1", "", "router", "192.168.0.1", true},
 		{"db01, 192.168.0.1", "", "db02", "10.0.0.6", false},
 		{"db01", "", "db01", "169.254.169.254", false}, // a name can't open a denied address
+		{"", "127.0.0.0/8", "x", "0.0.0.0", false},     // reaches this machine, too
+		{"", "::1", "x", "::", false},
+		{"", "", "x", "0.0.0.0", true},
 	} {
 		if got := mustRules(t, test.allow, test.deny).permit(test.host, netip.MustParseAddr(test.ip)); got != test.want {
 			t.Errorf("allow %q, deny %q: %s (%s) = %v, want %v", test.allow, test.deny, test.host, test.ip, got, test.want)

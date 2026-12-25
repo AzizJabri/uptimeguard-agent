@@ -79,6 +79,13 @@ func matches(rules []rule, host string, ip netip.Addr) bool {
 
 func (r Rules) permit(host string, ip netip.Addr) bool {
 	host, ip = normalizeHost(host), ip.Unmap().WithZone("")
+	// 0.0.0.0 and :: are other ways to reach this machine
+	switch ip {
+	case netip.IPv4Unspecified():
+		ip = netip.AddrFrom4([4]byte{127, 0, 0, 1})
+	case netip.IPv6Unspecified():
+		ip = netip.IPv6Loopback()
+	}
 	return !matches(r.deny, host, ip) && (len(r.allow) == 0 || matches(r.allow, host, ip))
 }
 

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/AzizJabri/uptimeguard-agent/internal/rules"
@@ -19,6 +20,12 @@ const (
 	EnvFile         = "/etc/uptimeguard-agent/agent.env"
 	defaultStateDir = "/var/lib/uptimeguard-agent"
 )
+
+// Every setting that the agent and its installer know
+var settings = []string{
+	"UPTIMEGUARD_ALLOW", "UPTIMEGUARD_ALLOW_HTTP", "UPTIMEGUARD_CA_FILE", "UPTIMEGUARD_DENY", "UPTIMEGUARD_HOST_ROOT",
+	"UPTIMEGUARD_STATE_DIR", "UPTIMEGUARD_TOKEN", "UPTIMEGUARD_URL",
+}
 
 // Config holds the local settings. The platform can't change any of them.
 type Config struct {
@@ -81,6 +88,9 @@ func loadEnvFile(path string) error {
 			return fmt.Errorf("%s: %q is not in the form NAME=value", path, line)
 		}
 		key, value = strings.TrimSpace(key), strings.Trim(strings.TrimSpace(value), `"'`)
+		if strings.ContainsAny(key, " \t") || strings.HasPrefix(key, "UPTIMEGUARD_") && !slices.Contains(settings, key) {
+			return fmt.Errorf("%s: there is no setting %q", path, key)
+		}
 		if _, set := os.LookupEnv(key); !set {
 			os.Setenv(key, value)
 		}

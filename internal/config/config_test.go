@@ -25,8 +25,10 @@ func TestEnvFile(t *testing.T) {
 	if os.Getenv("UG_TEST_NEW") != "a, b" || os.Getenv("UG_TEST_SET") != "kept" {
 		t.Error(os.Getenv("UG_TEST_NEW"), os.Getenv("UG_TEST_SET"))
 	}
-	if err := loadEnvFile(write(t, "UPTIMEGUARD_DENY 10.0.0.0/8\n")); err == nil {
-		t.Error("a broken rule must not be ignored")
+	for _, line := range []string{"UPTIMEGUARD_DENY 10.0.0.0/8", "export UPTIMEGUARD_DENY=10.0.0.0/8", "UPTIMEGUARD_DENNY=10.0.0.0/8"} {
+		if err := loadEnvFile(write(t, line+"\n")); err == nil {
+			t.Errorf("%q must not be ignored", line)
+		}
 	}
 }
 
